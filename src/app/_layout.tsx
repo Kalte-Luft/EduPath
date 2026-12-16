@@ -1,18 +1,22 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { AuthProvider } from '@/features/session';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
-
-SplashScreen.preventAutoHideAsync();
-
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
-  return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
-  );
+export default function RootLayout() {
+  const [loaded, error] = useFonts({
+    Jakarta: require('../../assets/fonts/PlusJakartaSans-400.ttf'),
+    JakartaMedium: require('../../assets/fonts/PlusJakartaSans-500.ttf'),
+    JakartaSemi: require('../../assets/fonts/PlusJakartaSans-600.ttf'),
+    JakartaBold: require('../../assets/fonts/PlusJakartaSans-700.ttf'),
+    JakartaHeavy: require('../../assets/fonts/PlusJakartaSans-800.ttf'),
+    InterMedium: require('../../assets/fonts/Inter-500.ttf'),
+    InterSemi: require('../../assets/fonts/Inter-600.ttf'),
+    InterBold: require('../../assets/fonts/Inter-700.ttf'),
+  });
+  if (!loaded && !error) return null;
+  return <AuthProvider>
+    <StatusBar style="dark" />
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#f7f7fd' } }} />
+  </AuthProvider>;
 }
