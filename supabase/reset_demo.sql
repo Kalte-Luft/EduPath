@@ -4,18 +4,16 @@ begin;
 lock table public.profiles in share row exclusive mode;
 do $$
 begin
-  if (select count(*) from auth.users
-      where raw_app_meta_data->>'edupath_demo' in ('learner','instructor','elena','lucas')
-      and email=case raw_app_meta_data->>'edupath_demo' when 'learner' then 'hoc@edu.test' when 'instructor' then 'day@edu.test' else (raw_app_meta_data->>'edupath_demo') || '@edupath-demo.example.com' end)<>4 then
-    raise exception 'Reset stopped: provision the four tagged demo Auth accounts first';
+  if (select count(distinct raw_app_meta_data->>'edupath_demo') from auth.users
+      where email = edupath_internal.demo_email(raw_app_meta_data->>'edupath_demo')) <> 11 then
+    raise exception 'Reset stopped: provision the 11 tagged demo Auth accounts first';
   end if;
   if exists(select 1 from public.profiles where not demo) then
     raise exception 'Reset stopped: this database includes non-demo profiles';
   end if;
   if exists (
     select 1 from public.profiles p join auth.users u on u.id=p.id
-    where p.demo and (u.raw_app_meta_data->>'edupath_demo' is null or
-      u.email <> case u.raw_app_meta_data->>'edupath_demo' when 'learner' then 'hoc@edu.test' when 'instructor' then 'day@edu.test' else (u.raw_app_meta_data->>'edupath_demo') || '@edupath-demo.example.com' end)
+    where p.demo and u.email is distinct from edupath_internal.demo_email(u.raw_app_meta_data->>'edupath_demo')
   ) then raise exception 'Reset stopped: a demo profile does not match an EduPath Auth account'; end if;
 end $$;
 delete from public.conversations where id in (

@@ -52,7 +52,7 @@ export function progress(course: string, lessons: Lesson[], completions: Complet
   const list = lessons.filter(lesson => lesson.course_id === course);
   const complete = new Set(completions.filter(row => row.course_id === course).map(row => row.lesson_id));
   const count = list.filter(lesson => complete.has(lesson.id)).length;
-  return { count, total: list.length, percent: percent(count, list.length), next: list.find(lesson => !complete.has(lesson.id)) ?? list[0] };
+  return { count, total: list.length, percent: percent(count, list.length), next: list.find(lesson => !complete.has(lesson.id)) };
 }
 export const xpFor = (completed: Completion[], attempts: Attempt[]) =>
   completed.length * 10 + new Set(attempts.filter(a => a.score >= 60).map(a => a.exercise_id)).size * 20;

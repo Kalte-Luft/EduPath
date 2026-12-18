@@ -17,6 +17,6 @@ export default function RootLayout() {
   if (!loaded && !error) return null;
   return <AuthProvider>
     <StatusBar style="dark" />
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#f7f7fd' } }} />
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#f9f9ff' } }} />
   </AuthProvider>;
 }

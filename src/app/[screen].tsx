@@ -44,7 +44,7 @@ function ScreenBody({screen,params,home}:{screen:string;params:Record<string,str
     case 'leaderboard':return <Leaderboard />;
     case 'explore':case 'categories':case 'search':case 'filters':case 'search-results':case 'compare':case 'instructor-public':
       return <Catalog screen={screen} params={params} />;
-    case 'course':case 'syllabus':case 'reviews':case 'playlist':return <CourseScreen screen={screen} id={id} />;
+    case 'course':case 'syllabus':case 'reviews':case 'playlist':return <CourseScreen screen={screen} id={id} lessonId={params.lesson} />;
     case 'lesson':return <LessonScreen id={id} mode={mode} />;
     case 'practice':return <PracticeHub />;
     case 'exercise':return <ExerciseScreen id={id} mode={mode} />;

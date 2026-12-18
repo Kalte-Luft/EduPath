@@ -3,9 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { db, read, useAction, useData } from './data';
 import { categories, directory } from './library';
-import { dateTime, Profile, shortTime, uuid } from './model';
+import { dateTime, day, Profile, shortTime, uuid } from './model';
 import { useAuth } from './session';
-import { Avatar, Badge, Btn, C, Card, Chips, Empty, ErrorText, Field, IconBtn, Row, S, Screen, Section, State, Title, Txt, go } from './ui';
+import { Avatar, Badge, Btn, C, Card, Chips, Empty, ErrorText, Field, Icon, IconBtn, Row, S, Screen, Section, State, Title, Txt, go } from './ui';
 
 type Post={id:string;user_id:string;category_id:string;title:string;body:string;created_at:string};
 type Comment={id:string;post_id:string;user_id:string;body:string;created_at:string};
@@ -33,51 +33,80 @@ export function Forum({screen,id}:{screen:string;id?:string}) {
   const [title,setTitle]=useState('');
   const [body,setBody]=useState('');
   const create=screen==='post',thread=screen==='thread';
-  return <Screen title={create?'Create Discussion':thread?'Discussion Thread':'Community Forum'} tabs={!create&&!thread&&profile?.role==='learner'?'forum':undefined} tools={!create&&!thread?<IconBtn name="chat-bubble-outline" label="Inbox" onPress={()=>go('inbox')} />:undefined}>
+  const openPost=state.data?.posts[0];
+  const sendReply=()=>void action.run(async()=>{
+    if(!openPost||!body.trim())return;
+    await read(db.from('comments').insert({post_id:openPost.id,body:body.trim()}));
+    setBody('');
+    await state.refresh();
+  });
+  const forumFooter=thread&&openPost?<><ErrorText>{action.error}</ErrorText><View style={S.row}>
+    <View style={S.flexColumn}><Field accessibilityLabel="Write a reply" placeholder="Write a reply…" value={body} onChangeText={setBody} multiline maxLength={4000} style={{minHeight:48,maxHeight:95}} editable={!action.busy} /></View>
+    <Btn label="Reply" icon="send" disabled={!body.trim()} busy={action.busy} onPress={sendReply} />
+  </View></>:undefined;
+  return <Screen title={create?'Create Post':thread?'Discussion Thread':'Community Forum'} tabs={!create&&!thread&&profile?.role==='learner'?'forum':undefined} tabContext={(create||thread)&&profile?.role==='learner'?'forum':undefined}
+    footer={forumFooter} tools={!create&&!thread?<IconBtn name="chat-bubble-outline" label="Inbox" onPress={()=>go('inbox')} />:thread?<IconBtn name="add" label="Create post" onPress={()=>go('post')} />:undefined}>
     <State state={state}>{state.data&&(()=>{
       const {posts,comments,people,groups}=state.data;
-      const author=(id:string)=>people.find(p=>p.id===id);
+      const author=(id:string)=>people.find(person=>person.id===id);
       const post=posts[0];
       if(create)return <>
-        <Title sub="Ask a question or start a discussion.">New discussion</Title>
-        <Field label="Title" value={title} onChangeText={setTitle} maxLength={140} />
-        <Section title="Topic" /><Chips items={groups} selected={category} onSelect={setCategory} />
-        <Field label="Your post" value={body} onChangeText={setBody} multiline maxLength={6000} />
-        <Btn label="Publish post" disabled={!title.trim()||!body.trim()||category==='all'} busy={action.busy} onPress={()=>void action.run(async()=>{
+        <Card><Section title="Academic Category" icon="category" /><Chips rail items={groups} selected={category} onSelect={setCategory} /></Card>
+        <Card><View style={S.between}><Txt weight="interBold" size={12}>Post Title</Txt><Txt size={11} tone={C.muted}>{title.length}/140</Txt></View>
+          <Field accessibilityLabel="Post title" placeholder="Give your discussion a title" value={title} onChangeText={setTitle} maxLength={140} />
+        </Card>
+        <Card raised><View style={{backgroundColor:C.pale,borderRadius:8,padding:10}}><Section title="Discussion" icon="edit-note" /></View>
+          <Field accessibilityLabel="Your post" placeholder="Describe your question or share an idea…" value={body} onChangeText={setBody} multiline maxLength={6000} style={{minHeight:164}} />
+        </Card>
+        <Btn label="Publish post" icon="send" disabled={!title.trim()||!body.trim()||category==='all'} busy={action.busy} onPress={()=>void action.run(async()=>{
           const row=await read<{id:string}>(db.from('posts').insert({title:title.trim(),body:body.trim(),category_id:category}).select('id').single());
           go('thread',{id:row.id},true);
-        })} /><ErrorText>{action.error}</ErrorText>
+        })} />
+        <Btn label="Discard Changes" icon="close" kind="outline" disabled={action.busy} onPress={()=>go('forum',{},true)} />
+        <ErrorText>{action.error}</ErrorText>
       </>;
       if(thread)return post?<>
-        <Card><Badge>{groups.find(g=>g.id===post.category_id)?.title??post.category_id}</Badge><Title>{post.title}</Title>
+        <Card raised>
           <Pressable accessibilityRole={author(post.user_id)?.role==='learner'?'button':undefined} disabled={author(post.user_id)?.role!=='learner'} style={S.row} onPress={()=>go('peer-profile',{id:post.user_id})}>
-            <Avatar person={author(post.user_id)} size={32} /><Txt tone={C.muted} size={12} style={S.flexText}>{author(post.user_id)?.name??'Learner'} · {dateTime(post.created_at)}</Txt></Pressable>
-          <Txt>{post.body}</Txt></Card>
-        <Section title={`${comments.length} replies`} />
-        {comments.map(c=><Card key={c.id}><View style={S.row}><Avatar person={author(c.user_id)} size={30} /><Txt style={S.flexText} weight="bold">{author(c.user_id)?.name??'Learner'}</Txt></View>
-          <Txt>{c.body}</Txt><Txt size={11} tone={C.faint}>{dateTime(c.created_at)}</Txt></Card>)}
-        <Card><Field label="Write a reply" value={body} onChangeText={setBody} multiline maxLength={4000} />
-          <Btn label="Post reply" disabled={!body.trim()} busy={action.busy} onPress={()=>void action.run(async()=>{
-            await read(db.from('comments').insert({post_id:post.id,body:body.trim()}));setBody('');await state.refresh();
-          })} /><ErrorText>{action.error}</ErrorText></Card>
+            <Avatar person={author(post.user_id)} size={38} />
+            <View style={S.flexColumn}><Txt weight="bold">{author(post.user_id)?.name??'Learner'}</Txt><Txt tone={C.muted} size={11}>{dateTime(post.created_at)}</Txt></View>
+          </Pressable>
+          <Badge>{groups.find(group=>group.id===post.category_id)?.title??post.category_id}</Badge>
+          <Title size={23}>{post.title}</Title><Txt tone={C.muted}>{post.body}</Txt>
+        </Card>
+        <View style={S.between}><View style={S.flexColumn}><Section title="All Discussion Responses" /></View><Badge>{comments.length===1?'1 reply':comments.length+' replies'}</Badge></View>
+        {!comments.length?<Empty title="No replies yet" body="Add a reply to start the conversation." />:null}
+        {comments.map(comment=>{
+          const person=author(comment.user_id);
+          return <Card key={comment.id}>
+            <Pressable accessibilityRole={person?.role==='learner'?'button':undefined} disabled={person?.role!=='learner'} style={S.row} onPress={()=>go('peer-profile',{id:comment.user_id})}>
+              <Avatar person={person} size={34} /><View style={S.flexColumn}><Txt weight="bold">{person?.name??'Learner'}</Txt><Txt size={11} tone={C.faint}>{dateTime(comment.created_at)}</Txt></View>
+              {person?.role==='instructor'?<Badge>STAFF</Badge>:null}
+            </Pressable>
+            <Txt>{comment.body}</Txt>
+          </Card>;
+        })}
       </>:<Empty title="Discussion unavailable" />;
       const filtered=posts.filter(p=>(category==='all'||category===p.category_id)
         &&(order!=='unanswered'||!comments.some(c=>c.post_id===p.id))
         &&`${p.title} ${p.body}`.toLowerCase().includes(query.trim().toLowerCase()));
       return <>
-        <Badge>ACADEMIC EXCHANGE</Badge><Title>EduPath Community Forum</Title>
+        <Badge>ACADEMIC EXCHANGE</Badge>
+        <Title size={25}>EduPath Community Forum</Title>
         <Field placeholder="Search topics and questions…" icon="search" value={query} onChangeText={setQuery} />
-        <View style={S.wrap}><Btn label="Study Groups" icon="groups" kind="outline" onPress={()=>go('groups')} /><Btn label="Create post" icon="add" onPress={()=>go('post')} />
+        <View style={S.wrap}>
+          <Btn label="Study Groups" icon="groups" kind="outline" onPress={()=>go('groups')} />
+          <Btn label="Create Post" icon="add" onPress={()=>go('post')} />
           {profile?.role==='learner'?<Btn label="Study schedule" icon="event" kind="outline" onPress={()=>go('schedule')} />:null}
         </View>
         <Chips items={[{id:'new',title:'Newest'},{id:'unanswered',title:'Unanswered'}]} selected={order} onSelect={setOrder} />
-        <Chips items={[{id:'all',title:'All Topics'},...groups]} selected={category} onSelect={setCategory} />
+        <Chips rail items={[{id:'all',title:'All Topics'},...groups]} selected={category} onSelect={setCategory} />
         {filtered.length?filtered.map(p=><Card key={p.id}><View style={S.row}><Avatar person={author(p.user_id)} size={32} />
           <View style={{flex:1,minWidth:0}}><Txt size={13} weight="bold">{author(p.user_id)?.name??'Learner'}</Txt><Txt size={11} tone={C.faint}>{dateTime(p.created_at)}</Txt></View>
           {author(p.user_id)?.role==='instructor'?<Badge>STAFF</Badge>:null}</View>
           <Pressable accessibilityRole="button" onPress={()=>go('thread',{id:p.id})} style={S.stack}>
             <Txt weight="bold" size={17}>{p.title}</Txt><Txt tone={C.muted} lines={3}>{p.body}</Txt>
-            <Txt size={12} weight="semi" tone={C.accent}>{comments.filter(c=>c.post_id===p.id).length} replies · Open discussion ›</Txt>
+            <View style={S.between}><Badge>{groups.find(g=>g.id===p.category_id)?.title??'Topic'}</Badge><Txt size={12} weight="semi" tone={C.accent}>{comments.filter(c=>c.post_id===p.id).length} {comments.filter(c=>c.post_id===p.id).length===1?'reply':'replies'} · Read thread ›</Txt></View>
           </Pressable>
         </Card>):<Empty title="No discussions match" body="Start a discussion or change your search." />}
       </>;
@@ -103,11 +132,11 @@ export function Groups() {
     ]);
     return {groups,members,topics};
   },[me]);
-  return <Screen title="Study Groups" tools={<IconBtn name="add" label="Create study group" onPress={()=>setTab('create')} />}>
-    <Chips items={[{id:'mine',title:'My Groups'},{id:'browse',title:'Explore Groups'},{id:'create',title:'Create Group'}]} selected={tab} onSelect={setTab} />
+  return <Screen title="Study Groups" tabContext={profile?.role==='learner'?'forum':undefined} tools={<IconBtn name="add" label="Create study group" onPress={()=>setTab('create')} />}>
     <State state={state}>{state.data&&(()=>{
       const {groups,members,topics}=state.data;
-      if(tab==='create')return <Card>
+      if(tab==='create')return <Card raised>
+        <Section title="Start a Study Group" icon="groups" />
         <Field label="Group name" value={title} onChangeText={setTitle} maxLength={80} />
         <Field label="Description" value={description} onChangeText={setDescription} multiline maxLength={500} />
         <Chips items={topics} selected={category} onSelect={setCategory} />
@@ -115,18 +144,21 @@ export function Groups() {
           const id=await read<string>(db.rpc('create_study_group',{p_title:title.trim(),p_description:description.trim(),p_category:category}));
           setTitle('');setDescription('');setTab('mine');go('chat',{id,kind:'group'});
         })} />
+        <Btn label="Back to groups" kind="text" onPress={()=>setTab('mine')} />
       </Card>;
       const mine=(id:string)=>members.some(m=>m.conversation_id===id);
       const visible=groups.filter(g=>(tab==='mine'?mine(g.conversation_id):true)&&`${g.title} ${g.description}`.toLowerCase().includes(query.trim().toLowerCase()));
       return <><Field placeholder="Search study groups…" icon="search" value={query} onChangeText={setQuery} />
-        <Section title={tab==='mine'?'My Active Groups':'Recommended to Join'} />
+        <Chips items={[{id:'mine',title:`My Groups (${groups.filter(group=>mine(group.conversation_id)).length})`},{id:'browse',title:`Explore Groups (${groups.length})`}]} selected={tab} onSelect={setTab} />
+        <Card><View style={[S.wrap,{alignItems:'center'}]}><View style={{flex:1,minWidth:145}}><Title size={17}>Start a Study Group</Title><Txt size={12} tone={C.muted}>Give your group a shared learning goal</Txt></View><Btn label="Create" icon="add" onPress={()=>setTab('create')} /></View></Card>
+        <View style={S.between}><View style={S.flexColumn}><Section title={tab==='mine'?'My Active Groups':'Recommended to Join'} /></View><Badge>{visible.length+' groups'}</Badge></View>
         {visible.length?visible.map(g=><Card key={g.conversation_id}>
           <Badge>{topics.find(t=>t.id===g.category_id)?.title??'STUDY GROUP'}</Badge>
-          <Row title={g.title} sub={g.description} icon="groups" />
-          <Btn label={mine(g.conversation_id)?'Open group chat':'Join group'} busy={action.busy} kind="outline" onPress={()=>{
+          <Title size={18}>{g.title}</Title><Txt tone={C.muted}>{g.description}</Txt>
+          <View style={{alignItems:'flex-end'}}><Btn label={mine(g.conversation_id)?'Open group chat':'Join group'} icon={mine(g.conversation_id)?'chat-bubble-outline':'add'} busy={action.busy} kind={mine(g.conversation_id)?'purple':'outline'} onPress={()=>{
             if(mine(g.conversation_id)){go('chat',{id:g.conversation_id,kind:'group'});return;}
             void action.run(async()=>{await read(db.rpc('join_study_group',{chat:g.conversation_id}));go('chat',{id:g.conversation_id,kind:'group'});});
-          }} />
+          }} /></View>
         </Card>):<Empty title={tab==='mine'?'No joined groups':'No study groups match'} />}
       </>;
     })()}</State><ErrorText>{action.error}</ErrorText>
@@ -137,18 +169,35 @@ export function PeerProfile({id}:{id:string}) {
   const {profile}=useAuth();
   const me=profile!.id;
   const state=useData(async()=>{
-    const [person,conversations,members]=await Promise.all([
+    const [person,conversations,members,posts]=await Promise.all([
       read<Profile|null>(db.from('profiles').select('id,role,name,bio,avatar').eq('id',id).maybeSingle()),
-      read<Conversation[]>(db.from('conversations').select('*').eq('kind','direct')),
+      read<Conversation[]>(db.from('conversations').select('*')),
       read<Member[]>(db.from('conversation_members').select('conversation_id,user_id').eq('user_id',id)),
+      read<Post[]>(db.from('posts').select('*').eq('user_id',id).order('created_at',{ascending:false}).limit(3)),
     ]);
-    return {person,chat:conversations.find(c=>members.some(m=>m.conversation_id===c.id))};
+    const shared=conversations.filter(conversation=>members.some(member=>member.conversation_id===conversation.id));
+    return {person,posts,chat:shared.find(conversation=>conversation.kind==='direct'),groups:shared.filter(conversation=>conversation.kind==='group')};
   },[id,me]);
-  return <Screen title="Learner Profile"><State state={state}>{state.data?.person?.role==='learner'?<Card style={{alignItems:'center'}}>
-    <Avatar size={84} person={state.data.person} /><Badge>LEARNER</Badge><Title>{state.data.person.name}</Title>
-    <Txt style={{textAlign:'center'}} tone={C.muted}>{state.data.person.bio}</Txt>
-    {state.data.chat?<Btn label="Open conversation" kind="outline" onPress={()=>go('chat',{id:state.data!.chat!.id,kind:'direct'})} />:null}
-  </Card>:<Empty title="Learner profile unavailable" />}</State></Screen>;
+  const data=state.data;
+  return <Screen title="Peer Profile" tabContext={profile?.role==='learner'?'forum':undefined}><State state={state}>{data?.person?.role==='learner'?<>
+    <Card raised style={{borderTopWidth:3,borderTopColor:C.accent}}>
+      <View style={{alignItems:'center',gap:8,paddingVertical:10}}>
+        <Avatar size={84} person={data.person} /><Title>{data.person.name}</Title><Badge>EDUPATH LEARNER</Badge>
+        {data.person.bio?<Txt style={{textAlign:'center'}} tone={C.muted}>{data.person.bio}</Txt>:null}
+      </View>
+    </Card>
+    {data.chat?<Card><Btn label="Send Message" icon="chat-bubble-outline" kind="outline" onPress={()=>go('chat',{id:data.chat!.id,kind:'direct'})} /></Card>:null}
+    {data.groups.length?<Card><Section title="Shared Study Groups" icon="groups" />
+      {data.groups.map(group=><View key={group.id} style={{backgroundColor:C.pale,borderRadius:10,paddingHorizontal:10}}>
+        <Row title={group.title} icon="groups" onPress={()=>go('chat',{id:group.id,kind:'group'})} />
+      </View>)}
+    </Card>:null}
+    {data.posts.length?<Card><Section title="Recent Discussions" icon="forum" />
+      {data.posts.map(post=><View key={post.id} style={{backgroundColor:C.pale,borderRadius:10,paddingHorizontal:10}}>
+        <Row title={post.title} sub={dateTime(post.created_at)} icon="chat-bubble-outline" onPress={()=>go('thread',{id:post.id})} />
+      </View>)}
+    </Card>:null}
+  </>:<Empty title="Learner profile unavailable" />}</State></Screen>;
 }
 
 export function Inbox({groups=false}:{groups?:boolean}) {
@@ -168,7 +217,9 @@ export function Inbox({groups=false}:{groups?:boolean}) {
     const channel=db.channel(`inbox-${me}`).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},()=>void state.refresh()).subscribe();
     return()=>{void db.removeChannel(channel);};
   },[me,state.refresh]));
-  return <Screen title={groups?'Study Groups':'Inbox'} tabs={profile?.role==='instructor'&&!groups?'inbox':undefined}>
+  return <Screen title={groups?'Study Groups':'Messages'} tabs={profile?.role==='instructor'&&!groups?'inbox':undefined}
+    tabContext={profile?.role==='learner'&&!groups?'forum':undefined}
+    tools={!groups?<IconBtn label="Profile" name="figma-account" filled onPress={()=>go(profile?.role==='instructor'?'teacher-profile':'profile')} />:undefined}>
     <Field placeholder={groups?'Search your study groups…':'Search conversations…'} icon="search" value={query} onChangeText={setQuery} />
     <Chips items={groups?[{id:'group',title:'My Groups'}]:[{id:'all',title:'All Chats'},{id:'direct',title:'Direct Messages'},{id:'group',title:'Study Groups'}]} selected={kind} onSelect={setKind} />
     <State state={state}>{state.data&&(()=>{
@@ -176,12 +227,31 @@ export function Inbox({groups=false}:{groups?:boolean}) {
       const list=conversations.map(c=>({c,label:nameFor(c,members,people,me),last:messages.find(m=>m.conversation_id===c.id)}))
         .filter(({c,label})=>(kind==='all'||c.kind===kind)&&`${label} ${c.description}`.toLowerCase().includes(query.trim().toLowerCase()))
         .sort((a,b)=>(b.last?.created_at??'').localeCompare(a.last?.created_at??''));
-      return list.length?list.map(({c,label,last})=>{
+      const facultyConversation=(row:typeof list[number])=>row.c.kind==='direct'&&members.some(member=>
+        member.conversation_id===row.c.id&&member.user_id!==me&&people.some(person=>person.id===member.user_id&&person.role==='instructor'),
+      );
+      const faculty=groups?[]:list.filter(facultyConversation);
+      const recent=groups?list:list.filter(row=>!facultyConversation(row));
+      const renderChat=({c,label,last}:typeof list[number])=>{
         const readAt=reads.find(r=>r.conversation_id===c.id)?.read_at;
         const unread=last&&last.sender_id!==me&&(!readAt||last.created_at>readAt);
-        return <Card key={c.id}><Row title={label} sub={last?`${shortTime(last.created_at)} · ${last.body}`:c.description}
-          icon={c.kind==='group'?'groups':'chat-bubble-outline'} trailing={unread?<Badge warm>NEW</Badge>:undefined} onPress={()=>go('chat',{id:c.id,kind:c.kind})} /></Card>;
-      }):<Empty title={groups?'No study groups match':'No conversations match'} />;
+        const peer=people.find(p=>p.id===members.find(m=>m.conversation_id===c.id&&m.user_id!==me)?.user_id);
+        return <Pressable key={c.id} accessibilityRole="button" onPress={()=>go('chat',{id:c.id,kind:c.kind})}>
+          <Card><View style={S.row}>
+            {c.kind==='direct'?<Avatar person={peer} size={42} />:<View style={[S.iconBox,{backgroundColor:C.soft}]}><Icon name="groups" /></View>}
+            <View style={{flex:1,minWidth:0,gap:5}}>
+              <View style={S.between}><Txt weight="bold" style={S.flexText}>{label}</Txt>{last?<Txt size={11} weight="inter" tone={unread?C.orangeInk:C.faint}>{shortTime(last.created_at)}</Txt>:null}</View>
+              <View style={S.between}><Txt size={12} tone={C.muted} lines={2} style={{flex:1,minWidth:0}}>{last?.body??c.description}</Txt>{unread?<Badge warm>NEW</Badge>:null}</View>
+              <Txt size={10} weight="inter" tone={C.purple}>{c.kind==='group'?'STUDY GROUP':peer?.role==='instructor'?'FACULTY':'DIRECT MESSAGE'}</Txt>
+            </View>
+          </View></Card>
+        </Pressable>;
+      };
+      return list.length?<>{faculty.length?<><Section title="Faculty Conversations" icon="push-pin" />
+        {faculty.map(renderChat)}</>:null}
+        {recent.length?<><View style={S.between}><Section title="Recent Chats" /><Badge>{recent.length+' conversations'}</Badge></View>
+          {recent.map(renderChat)}</>:null}
+      </>:<Empty title={groups?'No study groups match':'No conversations match'} />;
     })()}</State>
     {profile?.role==='instructor'?<Btn label="Community forum" kind="outline" onPress={()=>go('forum')} />:null}
   </Screen>;
@@ -227,23 +297,37 @@ export function Chat({id,kind}:{id:string;kind?:string}) {
     requestId.current=null;setBody('');await state.refresh();
     list.current?.scrollToOffset({offset:0,animated:true});
   });
-  return <Screen title={title} noScroll tools={<IconBtn label="Refresh conversation" name="refresh" onPress={()=>void state.refresh()} />}
+  const groupChat=data?.conversation.kind==='group';
+  return <Screen title={groupChat?'Group Chat':title} noScroll tabContext={groupChat&&profile?.role==='learner'?'forum':undefined} tools={<IconBtn label="Refresh conversation" name="refresh" onPress={()=>void state.refresh()} />}
     footer={data?<><ErrorText>{action.error}</ErrorText>
-      <View style={S.row}><View style={{flex:1,minWidth:0}}><Field placeholder="Message…" value={body} onChangeText={value=>{setBody(value);requestId.current=null;}}
+      <View style={S.row}><View style={{flex:1,minWidth:0}}><Field placeholder={groupChat?"Message your study group…":"Message…"} value={body} onChangeText={value=>{setBody(value);requestId.current=null;}}
         maxLength={4000} multiline style={{minHeight:48,maxHeight:95}} editable={!action.busy} /></View>
         <Btn label="Send" icon="send" disabled={!body.trim()} busy={action.busy} onPress={send} /></View></>:undefined}>
     <State state={state}>{data?<>
-      <View style={{paddingHorizontal:16,paddingVertical:5}}><Txt tone={C.faint} size={11}>{data.conversation.kind==='group'?`${data.members.length} members`:'Direct message'} · {connected?'Connected':'Refresh for new messages'}</Txt></View>
+      <View style={[S.row,{marginHorizontal:16,marginTop:5,marginBottom:6,padding:10,backgroundColor:C.pale,borderRadius:12}]}>
+        <View style={S.iconBox}><Icon name={groupChat?'groups':'chat-bubble-outline'} /></View>
+        <View style={S.flexColumn}>
+          {groupChat?<Txt weight="bold">{title}</Txt>:null}
+          <Txt weight="inter" tone={C.muted} size={11}>{groupChat?`${data.members.length} members`:'Direct message'} · {connected?'Connected':'Refresh for new messages'}</Txt>
+        </View>
+      </View>
       <FlatList ref={list} inverted keyboardShouldPersistTaps="handled" data={data.messages} keyExtractor={item=>item.id}
-        style={{flex:1}} contentContainerStyle={{padding:16,gap:12}} ListFooterComponent={data.messages.length>=pageSize?<Btn label="Load older messages" kind="outline" onPress={()=>setPageSize(n=>n+80)} />:null}
-        renderItem={({item})=>{
+        style={{flex:1}} contentContainerStyle={{padding:16,gap:12}} ListFooterComponent={data.messages.length>=pageSize?<Btn label="Load older messages" kind="outline" onPress={()=>setPageSize(n=>n+80)} />:undefined}
+        renderItem={({item,index})=>{
           const mine=item.sender_id===me;
-          const sender=data.people.find(p=>p.id===item.sender_id);
-          return <View style={{alignSelf:mine?'flex-end':'flex-start',maxWidth:'89%',minWidth:0}}>
-            <Card style={{backgroundColor:mine?C.soft:C.card,padding:11}}>
-              {!mine?<View style={S.row}><Avatar person={sender} size={24} /><Txt size={12} weight="bold" style={S.flexText}>{sender?.name??'Member'}</Txt></View>:null}
-              <Txt>{item.body}</Txt><Txt size={10} tone={C.faint}>{shortTime(item.created_at)}</Txt>
-            </Card>
+          const sender=data.people.find(person=>person.id===item.sender_id);
+          const older=data.messages[index+1];
+          const messageDay=day(item.created_at);
+          const dayBoundary=!older||day(older.created_at)!==messageDay;
+          return <View style={{gap:9}}>
+            {dayBoundary?<View style={{alignItems:'center'}}><Badge tone="neutral">{messageDay===day()?'Today':messageDay}</Badge></View>:null}
+            <View style={{alignSelf:mine?'flex-end':'flex-start',maxWidth:'89%',minWidth:0,gap:5}}>
+              {!mine?<View style={S.row}><Avatar person={sender} size={24} /><Txt size={12} weight="bold" style={S.flexText}>{sender?.name??'Member'}</Txt><Txt size={10} tone={C.faint}>{shortTime(item.created_at)}</Txt></View>:null}
+              <Card style={{backgroundColor:mine?C.accent:C.card,padding:11,borderBottomRightRadius:mine?4:15,borderBottomLeftRadius:mine?15:4}}>
+                <Txt tone={mine?C.card:C.ink}>{item.body}</Txt>
+              </Card>
+              {mine?<Txt size={10} tone={C.faint} style={{textAlign:'right'}}>{shortTime(item.created_at)}</Txt>:null}
+            </View>
           </View>;
         }} />
     </>:<View style={{padding:16}}><Empty title="You cannot access this conversation" /></View>}</State>

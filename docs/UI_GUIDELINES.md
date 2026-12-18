@@ -10,3 +10,9 @@ Match the intended order, placement and styling of the Figma elements. Correct a
 - Support narrow and wide Android viewports, device insets, system font scale, and long Supabase text. Make dense rows wrap or stack where space is constrained.
 - Scroll long screens, keep focused fields and submit actions reachable with the keyboard shown, and make pinned actions inset-aware.
 - When the prototype contains an obvious defect, prioritize usable implementation of the intended layout with the smallest visual change. Keep the original Figma unchanged.
+
+## High-Fidelity restoration
+
+The reviewed high-fidelity frames apply #F9F9FF to the canvas, #4338CA to primary progress and selected controls, #2A14B4 to saturated accents, and #FD761A to calls to action. Use the Moodboard colors as tonal references and the frame values on their corresponding components. The shared title row uses the frame's 64dp rhythm inside the native safe area. Detail screens can show the contextual tab bar while keeping their back button. Use compact horizontal rails, selection rows, visible statuses and surface variations when the reference calls for them.
+
+Use Inter labels and Plus Jakarta Sans headings and body copy. Treat sample measurements, names, rewards and learning analytics as examples of hierarchy. Fill those positions with actual data where the same concept is supported. See UI_FIDELITY_AUDIT.md for unresolved screen differences.

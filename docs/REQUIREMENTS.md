@@ -42,7 +42,7 @@ Source: https://docs.google.com/spreadsheets/d/1-Px3ccFWZOqoP9th_ZvNCeWjThLCPQTb
 40. Shared components and state variants; not every frame needs independent route.
 41. Domain-based Supabase schema; mutable business data from DB, static UI labels local; no admin tables.
 42. Auth/RLS minimum; public client key only, no privileged keys in app.
-43. Coherent seed accounts, courses, exercises, chat, progress and transactions; sample wording can differ but fit layout.
+43. Populate retained screens from the repeatable Supabase demo seed. Use realistic, interconnected English-language content and the approximate targets in DATA_REQUIREMENTS.md. Preserve existing demo accounts and interactions on repeat runs.
 44. Reset script scoped to demo data only; restore initial scenario safely.
 45. Resolve actual frame names/IDs, retained/removed/simulated map; fix navigation; no extra cuts for convenience; Figma read-only.
 46. One master prompt, autonomous coding, concise progress; no automated tests or app build/run/check loops. User manually runs and tests (latest instruction overrides previous build wording).
